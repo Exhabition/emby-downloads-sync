@@ -9,7 +9,7 @@ services:
       PGID: "${EMBY_TEST_PGID:-1000}"
       TZ: "${EMBY_TEST_TIMEZONE:-Etc/UTC}"
     volumes:
-      - ./.state/config:/config
+      - "${EMBY_TEST_CONFIG:-./.state/config}:/config:z"
     ports:
       - "127.0.0.1:${EMBY_TEST_PORT:-18097}:8096"
     restart: "no"
