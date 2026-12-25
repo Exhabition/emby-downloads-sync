@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using EmbyDownloadsSync.Core.Domain;
 using EmbyDownloadsSync.Plugin.Configuration;
+using MediaBrowser.Model.Logging;
 using MediaBrowser.Model.Serialization;
 
 namespace EmbyDownloadsSync.Plugin.Persistence;
@@ -15,27 +16,26 @@ internal sealed class PluginRepository
     private readonly JsonFileStore<RouteCollection> routeStore;
     private readonly JsonFileStore<PluginState> stateStore;
 
-    public PluginRepository(IJsonSerializer serializer, string dataFolderPath)
+    public PluginRepository(IJsonSerializer serializer, ILogger logger, string dataFolderPath)
     {
         this.serializer = serializer;
-        routeStore = new JsonFileStore<RouteCollection>(serializer, Path.Combine(dataFolderPath, "routes.json"));
-        stateStore = new JsonFileStore<PluginState>(serializer, Path.Combine(dataFolderPath, "state.json"));
+        routeStore = new JsonFileStore<RouteCollection>(serializer, logger, Path.Combine(dataFolderPath, "routes.json"));
+        stateStore = new JsonFileStore<PluginState>(serializer, logger, Path.Combine(dataFolderPath, "state.json"));
     }
 
-    public IList<SyncRoute> GetRoutes()
-    {
-        lock (sync) return routeStore.Get().Routes.Select(Clone).ToList();
-    }
+    public IList<SyncRoute> GetRoutes() => Clone(routeStore.Get()).Routes;
+
+    public SyncRoute? FindRoute(string routeId) => GetRoutes().FirstOrDefault(route => HasId(route, routeId));
 
     public void SaveRoute(SyncRoute route)
     {
         lock (sync)
         {
-            var collection = routeStore.Get();
-            var existing = collection.Routes.FirstOrDefault(value => string.Equals(value.Id, route.Id, StringComparison.OrdinalIgnoreCase));
-            if (existing != null) collection.Routes.Remove(existing);
-            collection.Routes.Add(Clone(route));
-            routeStore.Set(collection);
+            var routes = routeStore.Get().Routes.ToList();
+            var index = routes.FindIndex(existing => HasId(existing, route.Id));
+            if (index >= 0) routes[index] = Clone(route);
+            else routes.Add(Clone(route));
+            routeStore.Set(new RouteCollection { Routes = routes });
         }
     }
 
@@ -43,41 +43,74 @@ internal sealed class PluginRepository
     {
         lock (sync)
         {
-            var collection = routeStore.Get();
-            var removed = collection.Routes.FirstOrDefault(value => string.Equals(value.Id, routeId, StringComparison.OrdinalIgnoreCase));
-            if (removed == null) return false;
-            collection.Routes.Remove(removed);
-            routeStore.Set(collection);
+            var routes = routeStore.Get().Routes.ToList();
+            if (routes.RemoveAll(route => HasId(route, routeId)) == 0) return false;
+            routeStore.Set(new RouteCollection { Routes = routes });
+            ForgetSchedule(routeId);
             return true;
         }
     }
 
-    public PluginState GetState()
+    public IList<SyncRunSummary> GetRuns() => stateStore.Get().Runs.Select(Clone).ToList();
+
+    public SyncRunSummary? GetLatestRun()
     {
-        lock (sync) return Clone(stateStore.Get());
+        var latest = stateStore.Get().Runs.FirstOrDefault();
+        return latest == null ? null : Clone(latest);
     }
 
-    public void RecordRun(SyncRunSummary run, IEnumerable<string> routeIds, int retainedRuns)
+    public DateTime? GetLastRunUtc(string routeId) =>
+        stateStore.Get().LastRunByRoute.TryGetValue(routeId, out var lastRun) ? lastRun : (DateTime?)null;
+
+    public IList<ManagedJobRecord> GetManagedJobs() => stateStore.Get().ManagedJobs.Select(Clone).ToList();
+
+    // A repeated idle run replaces the previous one, so that scheduled runs do not push out earlier results.
+    public void RecordRun(SyncRunSummary run, IEnumerable<string> advancedRouteIds, IEnumerable<ManagedJobRecord>? managedJobs, int retainedRuns)
     {
         lock (sync)
         {
             var state = stateStore.Get();
-            state.Runs.Insert(0, Clone(run));
-            while (state.Runs.Count > retainedRuns) state.Runs.RemoveAt(state.Runs.Count - 1);
-            foreach (var routeId in routeIds) state.LastRunByRoute[routeId] = run.FinishedUtc;
-            stateStore.Set(state);
+            var lastRunByRoute = new Dictionary<string, DateTime>(state.LastRunByRoute);
+            foreach (var routeId in advancedRouteIds) lastRunByRoute[routeId] = run.StartedUtc;
+            var earlierRuns = state.Runs.Count > 0 && IsRepeat(state.Runs[0], run) ? state.Runs.Skip(1) : state.Runs;
+            stateStore.Set(new PluginState
+            {
+                LastRunByRoute = lastRunByRoute,
+                Runs = new[] { ToHistory(run) }.Concat(earlierRuns).Take(retainedRuns).ToList(),
+                ManagedJobs = managedJobs?.Select(Clone).ToList() ?? state.ManagedJobs,
+            });
         }
     }
 
-    public void RecordManagedJob(ManagedJobRecord record)
+    private void ForgetSchedule(string routeId)
     {
-        lock (sync)
-        {
-            var state = stateStore.Get();
-            state.ManagedJobs.Add(Clone(record));
-            stateStore.Set(state);
-        }
+        var state = stateStore.Get();
+        var remaining = state.LastRunByRoute.Where(entry => !string.Equals(entry.Key, routeId, StringComparison.OrdinalIgnoreCase)).ToDictionary(entry => entry.Key, entry => entry.Value);
+        if (remaining.Count < state.LastRunByRoute.Count)
+            stateStore.Set(new PluginState { LastRunByRoute = remaining, Runs = state.Runs, ManagedJobs = state.ManagedJobs });
     }
+
+    private static bool IsRepeat(SyncRunSummary previous, SyncRunSummary run) =>
+        previous.PlannedCreates == 0 && run.PlannedCreates == 0 &&
+        previous.Preview == run.Preview &&
+        previous.Success == run.Success &&
+        previous.Conflicts == run.Conflicts &&
+        previous.Limited == run.Limited &&
+        previous.Messages.SequenceEqual(run.Messages);
+
+    // Skipped actions describe every unchanged download and would dominate the stored history.
+    private SyncRunSummary ToHistory(SyncRunSummary run)
+    {
+        var history = Clone(run);
+        if (history.Plan != null)
+        {
+            history.Plan.Actions = history.Plan.Actions.Where(action => !action.IsSkipped()).ToList();
+        }
+
+        return history;
+    }
+
+    private static bool HasId(SyncRoute route, string routeId) => string.Equals(route.Id, routeId, StringComparison.OrdinalIgnoreCase);
 
     private T Clone<T>(T value) where T : class =>
         serializer.DeserializeFromString<T>(serializer.SerializeToString(value))

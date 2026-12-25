@@ -6,30 +6,30 @@ using EmbyDownloadsSync.Plugin.Services;
 using MediaBrowser.Common;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Devices;
+using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Logging;
 using MediaBrowser.Model.Serialization;
-using MediaBrowser.Model.Tasks;
 
 namespace EmbyDownloadsSync.Plugin;
 
+// Emby creates pages, tasks, and API services itself, so they reach their dependencies through this object.
 internal sealed class PluginRuntime : IDisposable
 {
-    private bool disposed;
-
     public PluginRuntime(IServerApplicationHost applicationHost, PluginOptionsStore optionsStore, ILogger logger, string dataFolderPath)
     {
-        Logger = logger;
-        OptionsStore = optionsStore;
         Directory.CreateDirectory(dataFolderPath);
         var serializer = applicationHost.Resolve<IJsonSerializer>();
-        Repository = new PluginRepository(serializer, dataFolderPath);
+        Logger = logger;
+        OptionsStore = optionsStore;
+        Repository = new PluginRepository(serializer, logger, dataFolderPath);
         DeviceCatalog = new EmbyDeviceCatalog(applicationHost.Resolve<IDeviceManager>());
-        Gateway = new EmbySyncJobGateway(
-            applicationHost,
-            serializer,
-            () => TimeSpan.FromSeconds(optionsStore.Get().HttpTimeoutSeconds));
-        Synchronizer = new SynchronizationService(optionsStore, Repository, DeviceCatalog, Gateway, logger);
-        TaskManager = applicationHost.Resolve<ITaskManager>();
+        UserCatalog = new EmbyUserCatalog(applicationHost.Resolve<IUserManager>());
+        Synchronizer = new SynchronizationService(
+            optionsStore,
+            Repository,
+            DeviceCatalog,
+            new EmbySyncJobGateway(applicationHost, serializer, () => TimeSpan.FromSeconds(Math.Max(1, optionsStore.Get().HttpTimeoutSeconds))),
+            logger);
     }
 
     public ILogger Logger { get; }
@@ -40,18 +40,9 @@ internal sealed class PluginRuntime : IDisposable
 
     public IDeviceCatalog DeviceCatalog { get; }
 
-    public ISyncJobGateway Gateway { get; }
+    public IUserCatalog UserCatalog { get; }
 
     public SynchronizationService Synchronizer { get; }
 
-    public ITaskManager TaskManager { get; }
-
-    public void QueueSynchronization() => TaskManager.QueueIfNotRunning<Tasks.SynchronizeDownloadsTask>();
-
-    public void Dispose()
-    {
-        if (disposed) return;
-        Synchronizer.Dispose();
-        disposed = true;
-    }
+    public void Dispose() => Synchronizer.Dispose();
 }

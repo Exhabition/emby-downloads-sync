@@ -13,6 +13,7 @@ public sealed class PluginState
 {
     public IDictionary<string, DateTime> LastRunByRoute { get; set; } = new Dictionary<string, DateTime>();
 
+    // Newest first.
     public IList<SyncRunSummary> Runs { get; set; } = new List<SyncRunSummary>();
 
     public IList<ManagedJobRecord> ManagedJobs { get; set; } = new List<ManagedJobRecord>();
@@ -40,10 +41,13 @@ public sealed class SyncRunSummary
 
     public int Conflicts { get; set; }
 
+    public int Limited { get; set; }
+
     public int Failed { get; set; }
 
     public IList<string> Messages { get; set; } = new List<string>();
 
+    // Skipped actions are only in the direct result of a run, not in the history.
     public SyncPlan? Plan { get; set; }
 }
 
@@ -58,4 +62,6 @@ public sealed class ManagedJobRecord
     public string Fingerprint { get; set; } = string.Empty;
 
     public DateTime CreatedUtc { get; set; }
+
+    public DateTime LastSeenUtc { get; set; }
 }

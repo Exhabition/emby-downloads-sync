@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using EmbyDownloadsSync.Plugin.Configuration;
 using EmbyDownloadsSync.Plugin.UI;
+using EmbyDownloadsSync.Plugin.UI.Dashboard;
 using MediaBrowser.Common;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller;

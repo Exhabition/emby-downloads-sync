@@ -55,4 +55,25 @@ public sealed class SyncJobMapperTests
 
         Assert.Equal([42L], result.RequestedItemIds);
     }
+
+    [Fact]
+    public void JobsThatListItemsDoNotBecomeAutomaticSelections()
+    {
+        var job = SyncJobMapper.ToDomain(new SyncJobPayload { TargetId = "phone", RequestedItemIds = [16], ParentId = 0, UserId = 1 });
+
+        Assert.Empty(job.Category);
+        Assert.Null(job.ParentId);
+        Assert.Null(SyncJobMapper.ToRequest(job).Category);
+        Assert.Null(SyncJobMapper.ToRequest(job).ParentId);
+    }
+
+    [Fact]
+    public void AutomaticSelectionsDoNotRequestItemZero()
+    {
+        var job = SyncJobMapper.ToDomain(new SyncJobPayload { TargetId = "phone", RequestedItemIds = [], ItemId = 0, Category = SyncCategory.NextUp, ParentId = 5 });
+
+        Assert.Empty(job.RequestedItemIds);
+        Assert.Empty(SyncJobMapper.ToRequest(job).ItemIds);
+        Assert.Equal(SyncCategory.NextUp, SyncJobMapper.ToRequest(job).Category);
+    }
 }

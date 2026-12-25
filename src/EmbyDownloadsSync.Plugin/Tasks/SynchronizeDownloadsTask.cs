@@ -16,8 +16,8 @@ public sealed class SynchronizeDownloadsTask : IScheduledTask
 
     public string Category => "Emby Downloads Sync";
 
-    public async Task Execute(CancellationToken cancellationToken, IProgress<double> progress) =>
-        await Plugin.Instance.Runtime.Synchronizer.RunAsync(false, false, null, progress, cancellationToken).ConfigureAwait(false);
+    public Task Execute(CancellationToken cancellationToken, IProgress<double> progress) =>
+        Plugin.Instance.Runtime.Synchronizer.RunScheduledAsync(progress, cancellationToken);
 
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() => new[]
     {

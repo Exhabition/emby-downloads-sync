@@ -4,13 +4,14 @@ using System.ComponentModel;
 
 namespace EmbyDownloadsSync.Core.Domain;
 
+// OneToMany and ManyToOne both connect every source to every target.
 public enum SyncTopology
 {
     [Description("One device to other devices")]
     OneToMany,
     [Description("Several devices to one device")]
     ManyToOne,
-    [Description("Both directions")]
+    [Description("Both directions between two devices")]
     Bidirectional,
     [Description("Keep every device in sync")]
     Mesh,
@@ -20,102 +21,43 @@ public enum SyncTopology
 
 public enum JobMatchMode
 {
+    [Description("Same content")]
     ContentOnly,
+    [Description("Same content and user")]
     ContentAndUser,
+    [Description("Same content and name")]
     NameAndContent,
+    [Description("Same content, user, and download settings")]
     Exact,
 }
 
+// Existing target jobs are never changed; only CreateVariant adds a job beside them.
 public enum ConflictPolicy
 {
+    [Description("Keep the target's download; otherwise use the first source")]
     KeepTarget,
+    [Description("Use the first source")]
     PreferFirstSource,
+    [Description("Use the most recently created source download")]
     PreferNewestSource,
+    [Description("Use the source download with the highest bitrate")]
     PreferHigherBitrate,
+    [Description("Use the source download with the lowest bitrate")]
     PreferLowerBitrate,
+    [Description("Create a download for every variant")]
     CreateVariant,
+    [Description("Report only, create nothing for conflicting content")]
     ReportOnly,
 }
 
 public enum ReconciliationMode
 {
+    [Description("Create missing downloads")]
     CreateOnly,
+    [Description("Create missing downloads and report settings that differ")]
     ReportDrift,
+    [Description("Managed cleanup (not available yet; behaves as create-only)")]
     ManagedExact,
-}
-
-public enum PlanActionType
-{
-    Create,
-    SkipExisting,
-    SkipFiltered,
-    Conflict,
-    Drift,
-    DeleteManaged,
-    LimitExceeded,
-}
-
-public sealed class DownloadJob
-{
-    public long? Id { get; set; }
-
-    public string TargetId { get; set; } = string.Empty;
-
-    public string Name { get; set; } = string.Empty;
-
-    public long? UserId { get; set; }
-
-    public long? ParentId { get; set; }
-
-    public IList<long> RequestedItemIds { get; set; } = new List<long>();
-
-    public string Category { get; set; } = string.Empty;
-
-    public string Status { get; set; } = string.Empty;
-
-    public bool? UnwatchedOnly { get; set; }
-
-    public bool? SyncNewContent { get; set; }
-
-    public int? ItemLimit { get; set; }
-
-    public int? Bitrate { get; set; }
-
-    public string Quality { get; set; } = string.Empty;
-
-    public string Profile { get; set; } = string.Empty;
-
-    public string Container { get; set; } = string.Empty;
-
-    public string VideoCodec { get; set; } = string.Empty;
-
-    public string AudioCodec { get; set; } = string.Empty;
-
-    public DateTime? DateCreatedUtc { get; set; }
-
-    public DownloadJob CopyTo(string targetId)
-    {
-        return new DownloadJob
-        {
-            TargetId = targetId,
-            Name = Name,
-            UserId = UserId,
-            ParentId = ParentId,
-            RequestedItemIds = new List<long>(RequestedItemIds),
-            Category = Category,
-            Status = Status,
-            UnwatchedOnly = UnwatchedOnly,
-            SyncNewContent = SyncNewContent,
-            ItemLimit = ItemLimit,
-            Bitrate = Bitrate,
-            Quality = Quality,
-            Profile = Profile,
-            Container = Container,
-            VideoCodec = VideoCodec,
-            AudioCodec = AudioCodec,
-            DateCreatedUtc = DateCreatedUtc,
-        };
-    }
 }
 
 public sealed class DeviceEdge
@@ -170,12 +112,9 @@ public sealed class JobFilter
     public int? MaximumAgeDays { get; set; }
 }
 
+// Emby derives the job name from the requested media, so names cannot be overridden.
 public sealed class JobTransform
 {
-    public string NamePrefix { get; set; } = string.Empty;
-
-    public string NameSuffix { get; set; } = string.Empty;
-
     public long? UserId { get; set; }
 
     public bool OverrideUserId { get; set; }
@@ -241,61 +180,6 @@ public sealed class SyncRoute
     public RouteSafety Safety { get; set; } = new RouteSafety();
 
     public int MinimumIntervalMinutes { get; set; } = 15;
-}
 
-public sealed class PlanningSnapshot
-{
-    public IList<DownloadJob> Jobs { get; set; } = new List<DownloadJob>();
-
-    public IList<string> KnownDeviceIds { get; set; } = new List<string>();
-
-    public DateTime CapturedUtc { get; set; } = DateTime.UtcNow;
-}
-
-public sealed class PlanAction
-{
-    public PlanActionType Type { get; set; }
-
-    public string RouteId { get; set; } = string.Empty;
-
-    public string RouteName { get; set; } = string.Empty;
-
-    public string SourceDeviceId { get; set; } = string.Empty;
-
-    public string TargetDeviceId { get; set; } = string.Empty;
-
-    public DownloadJob? Job { get; set; }
-
-    public long? ExistingJobId { get; set; }
-
-    public string Reason { get; set; } = string.Empty;
-}
-
-public sealed class SyncPlan
-{
-    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
-
-    public IList<PlanAction> Actions { get; set; } = new List<PlanAction>();
-
-    public IList<string> Warnings { get; set; } = new List<string>();
-
-    public int CreateCount => Count(PlanActionType.Create);
-
-    public int ConflictCount => Count(PlanActionType.Conflict);
-
-    public int SkippedCount => Count(PlanActionType.SkipExisting) + Count(PlanActionType.SkipFiltered);
-
-    private int Count(PlanActionType type)
-    {
-        var count = 0;
-        foreach (var action in Actions)
-        {
-            if (action.Type == type)
-            {
-                count++;
-            }
-        }
-
-        return count;
-    }
+    public bool RecreateDeleted { get; set; } = true;
 }
