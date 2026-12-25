@@ -2,7 +2,7 @@ name: emby-downloads-sync-integration
 
 services:
   emby:
-    image: ghcr.io/linuxserver/emby:4.9.5.0-ls292
+    image: ghcr.io/linuxserver/emby:4.9.5.0-ls292@sha256:5f1c19ce11055ddc0c53c1c4185214cd824572b49c1b97d401d96d60f8d42147
     pull_policy: if_not_present
     environment:
       PUID: "${EMBY_TEST_PUID:-1000}"
