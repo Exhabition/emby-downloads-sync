@@ -1,63 +1,47 @@
 # Emby Downloads Sync
 
-Emby Downloads Sync is an Emby Server plugin that synchronizes download jobs between devices using configurable, policy-driven routes.
+An Emby Server plugin that copies download jobs from one device to another. Request a film on your phone, and the plugin requests the same download for your tablet, with the same quality and settings.
 
-## Features
+You describe who copies to whom in **routes**. A route can go one way, both ways, or between a whole group of devices, and it can filter downloads or change their quality on the way. The plugin only adds download jobs. It never changes or removes the ones a device already has.
 
-- One-to-many, many-to-one, bidirectional, mesh, and explicit source-to-target routes.
-- Content-only, content-and-user, name-and-content, and exact job matching.
-- Include/exclude filters for names, statuses, users, categories, item IDs, bitrate, item limits, and age.
-- Target-specific name, quality, profile, bitrate, container, and codec transformations.
-- Conflict policies including target preservation, source priority, newest source, bitrate preference, and explicit variants.
-- Immutable run snapshots that prevent bidirectional and cyclic routes from cascading newly created jobs.
-- Global and per-route dry-run modes, mutation ceilings, cancellation, and per-job failure handling.
-- Emby Scheduled Tasks integration, manual previews, recent run history, authenticated admin API, and declarative dashboard UI.
+## Install
 
-The plugin is create-only by default. Managed cleanup is intentionally disabled until Emby's job deletion contract is verified; user-created jobs are never deleted.
+1. Download `EmbyDownloadsSync.dll` from the [latest release](https://github.com/Exhabition/emby-downloads-sync/releases/latest).
+2. Copy it directly into Emby's `plugins` directory. Emby does not look in subdirectories.
+3. Restart Emby.
 
-## Installation
+One DLL works on Linux, Windows, and macOS, on x64 and ARM64, because the plugin has no native dependencies. CI runs it against the Emby version named in [compose.yml](tests/EmbyDownloadsSync.EmbyIntegration/compose.yml).
 
-Download `EmbyDownloadsSync.dll` from the latest release, place it directly in Emby's plugin directory, and restart Emby. Emby does not scan plugin subdirectories. Configure an administrator API key on the plugin settings page, then create routes from **Downloads Sync** in Emby's main menu.
-
-The same DLL supports the same 64-bit hosts as EmbyGrader: Linux x64 and ARM64 (including glibc- and musl-based containers), Windows x64, and macOS x64 and ARM64. Emby Downloads Sync is a fully managed `netstandard2.0` plugin with its own Core assembly merged into the release DLL, so it has no platform-specific native sidecar. EmbyGrader needs runtime-specific ZIP archives because it includes native SQLite files on Windows and macOS; this plugin does not.
-
-Releases also include `EmbyDownloadsSync.dll.sha256` and the MIT `LICENSE`. From a directory containing the DLL and checksum, verify the DLL before installing it:
+To check the download first, put `EmbyDownloadsSync.dll.sha256` from the same release next to it:
 
 ```bash
-# Linux
-sha256sum --check EmbyDownloadsSync.dll.sha256
-
-# macOS
-shasum --algorithm 256 --check EmbyDownloadsSync.dll.sha256
+sha256sum --check EmbyDownloadsSync.dll.sha256                 # Linux
+shasum --algorithm 256 --check EmbyDownloadsSync.dll.sha256    # macOS
 ```
 
 ```powershell
-# Windows PowerShell
-(Get-FileHash .\EmbyDownloadsSync.dll -Algorithm SHA256).Hash -eq (Get-Content .\EmbyDownloadsSync.dll.sha256).Split()[0]
+(Get-FileHash .\EmbyDownloadsSync.dll).Hash -eq (Get-Content .\EmbyDownloadsSync.dll.sha256).Split()[0]
 ```
 
-The API key is required because Emby's public plugin SDK exposes device discovery but not its sync-job manager. The plugin sends the key only to Emby's loopback `/Sync/Jobs` endpoint and never logs it. Read requests use bounded retries; job creation is deliberately single-attempt to avoid duplicate jobs after an ambiguous timeout.
+## Set up your first route
 
-## Build and test
+1. In Emby, open **Advanced > API Keys** and create a key. The plugin needs one because Emby's plugin SDK has no access to download jobs.
+2. Open **Advanced > Plugins > Emby Downloads Sync** and paste the key. Leave **Dry run** on and save.
+3. Open **Downloads Sync** in the menu. Choose the devices to copy from and to, then select **Preview route** to see which downloads would be created.
+4. Select **Save route** when the preview looks right.
+5. Turn off **Dry run** in the plugin settings. Active routes now run every 15 minutes through the scheduled task **Synchronize download jobs**.
 
-```bash
-dotnet restore EmbyDownloadsSync.sln
-dotnet build EmbyDownloadsSync.sln --configuration Release --no-restore
-dotnet test EmbyDownloadsSync.sln --configuration Release --no-build
-./scripts/smoke-deploy.sh
-./scripts/package.sh
-```
+A device is only listed after an Emby app that supports downloads has signed in on it.
 
-Run the pinned Emby 4.9.5.0 integration server with:
+## Documentation
 
-```bash
-./scripts/emby-local.sh test
-./scripts/emby-local.sh logs
-./scripts/emby-local.sh down
-```
+- [Routes](docs/routes.md): directions, matching, conflicts, filters, and limits.
+- [Troubleshooting](docs/troubleshooting.md): missing devices, repeated conflicts, and what to do after updating from 0.4.1 or older.
+- [API](docs/api.md): manage and run routes from scripts.
+- [Architecture](docs/architecture.md): how a run is planned and applied.
 
-See [Architecture](docs/architecture.md) for route and execution semantics.
+To build the plugin or send a change, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE)
