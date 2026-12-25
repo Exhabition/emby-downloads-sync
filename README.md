@@ -23,6 +23,12 @@ shasum --algorithm 256 --check EmbyDownloadsSync.dll.sha256    # macOS
 (Get-FileHash .\EmbyDownloadsSync.dll).Hash -eq (Get-Content .\EmbyDownloadsSync.dll.sha256).Split()[0]
 ```
 
+Releases after 0.5.0 also record which commit and workflow built the DLL. The [GitHub CLI](https://cli.github.com) checks that record:
+
+```bash
+gh attestation verify EmbyDownloadsSync.dll --repo Exhabition/emby-downloads-sync
+```
+
 ## Set up your first route
 
 1. In Emby, open **Advanced > API Keys** and create a key. The plugin needs one because Emby's plugin SDK has no access to download jobs.
