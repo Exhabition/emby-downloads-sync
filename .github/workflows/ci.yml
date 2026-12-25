@@ -8,40 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  build-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: 10.0.1xx
-          cache: true
-          cache-dependency-path: "**/packages.lock.json"
-      - name: Restore
-        run: dotnet restore EmbyDownloadsSync.sln --locked-mode
-      - name: Verify formatting
-        run: dotnet format EmbyDownloadsSync.sln --no-restore --verify-no-changes
-      - name: Build
-        run: dotnet build EmbyDownloadsSync.sln --configuration Release --no-restore
-      - name: Test
-        run: dotnet test EmbyDownloadsSync.sln --configuration Release --no-build --no-restore
-      - name: Smoke-test isolated plugin loading
-        run: ./scripts/smoke-deploy.sh
-      - name: Test copying downloads in Emby
-        run: ./scripts/emby-local.sh test
-      - name: Stop Emby integration server
-        if: always()
-        run: ./scripts/emby-local.sh down
-      - name: Smoke-test release artifact
-        run: |
-          ./scripts/package.sh
-          test -f dist/EmbyDownloadsSync.dll
-          test -f dist/EmbyDownloadsSync.dll.sha256
-          test -f dist/LICENSE
-          (cd dist && sha256sum --check EmbyDownloadsSync.dll.sha256)
-      - uses: actions/upload-artifact@v7
-        with:
-          name: emby-downloads-sync-ci-release
-          path: dist/*
-          if-no-files-found: error
+  plugin:
+    uses: ./.github/workflows/build.yml

@@ -18,6 +18,18 @@ To try the plugin in a browser, run `./scripts/emby-local.sh up` and open <http:
 
 `./scripts/package.sh` puts the release files in `dist/`.
 
+## Releases
+
+Release Please keeps a release PR open with the next version and changelog. Merging it publishes the release:
+
+1. In the release PR, select **Approve workflows to run** and wait for CI. GitHub holds back workflows on PRs that a workflow opened.
+2. Merge the PR. Release Please creates the tag and a draft release.
+3. The `Release Please` workflow builds and tests the tag, attaches the files and their build provenance, and publishes the draft.
+
+If step 3 fails for a temporary reason, re-run the failed jobs. If the code is at fault, delete the draft release, keep the tag, and merge a fix. The next release PR then contains the fix as a new version.
+
+Until version 1.0.0, a breaking change raises the minor version.
+
 ## Rules
 
 - Keep route and matching logic in Core, without Emby types.
