@@ -37,4 +37,8 @@ Until version 1.0.0, a breaking change raises the minor version.
 - If a change depends on how Emby responds, extend `verify.sh`. Unit tests with a fake gateway cannot show that an assumption about Emby is wrong.
 - Never log API keys, write to Emby's database, or delete download jobs that the plugin did not create.
 
-Use [Conventional Commits](https://www.conventionalcommits.org) such as `feat:` and `fix:`. Release Please derives versions and the changelog from them, so do not edit `CHANGELOG.md`.
+## Commits
+
+Write every commit as a [Conventional Commit](https://www.conventionalcommits.org) such as `feat: ...` or `fix: ...`. PRs are merged by rebasing, so each commit reaches `main` unchanged, and Release Please derives the version and the changelog from them. Do not edit `CHANGELOG.md`.
+
+Fold corrections into the commit they belong to before merging, or they get their own changelog entry. `./scripts/check-commits.sh origin/main` runs the same check as CI.
