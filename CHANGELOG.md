@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.5.0](https://github.com/Exhabition/emby-downloads-sync/compare/v0.4.1...v0.5.0) (2026-12-25)
+
+
+### Features
+
+* accept several source and target devices in one-way routes ([3ffecbf](https://github.com/Exhabition/emby-downloads-sync/commit/3ffecbf61cce618083fab08b1c2ce11eca907e46))
+* add an option to keep deleted copies away ([3ffecbf](https://github.com/Exhabition/emby-downloads-sync/commit/3ffecbf61cce618083fab08b1c2ce11eca907e46))
+* remove name prefix and suffix, which Emby ignores ([3ffecbf](https://github.com/Exhabition/emby-downloads-sync/commit/3ffecbf61cce618083fab08b1c2ce11eca907e46))
+* show every planned download in a preview, including for unsaved routes ([3ffecbf](https://github.com/Exhabition/emby-downloads-sync/commit/3ffecbf61cce618083fab08b1c2ce11eca907e46))
+
+
+### Bug Fixes
+
+* copy the requested downloads instead of a "Latest" selection ([3ffecbf](https://github.com/Exhabition/emby-downloads-sync/commit/3ffecbf61cce618083fab08b1c2ce11eca907e46))
+* limit plugin pages to administrators, because the settings page exposed the API key to every signed-in user ([3ffecbf](https://github.com/Exhabition/emby-downloads-sync/commit/3ffecbf61cce618083fab08b1c2ce11eca907e46))
+* make dashboard route buttons work and open settings from the Plugins page ([3ffecbf](https://github.com/Exhabition/emby-downloads-sync/commit/3ffecbf61cce618083fab08b1c2ce11eca907e46))
+* remove markup from device, user, and route names on the dashboard ([3ffecbf](https://github.com/Exhabition/emby-downloads-sync/commit/3ffecbf61cce618083fab08b1c2ce11eca907e46))
+* return results from the preview and run API, and 404 for unknown routes ([3ffecbf](https://github.com/Exhabition/emby-downloads-sync/commit/3ffecbf61cce618083fab08b1c2ce11eca907e46))
+* run routes on every scheduled task instead of every other one ([3ffecbf](https://github.com/Exhabition/emby-downloads-sync/commit/3ffecbf61cce618083fab08b1c2ce11eca907e46))
+* stop creating duplicates when Emby adjusts a requested download ([3ffecbf](https://github.com/Exhabition/emby-downloads-sync/commit/3ffecbf61cce618083fab08b1c2ce11eca907e46))
+
+
+### Performance Improvements
+
+* plan large download lists in milliseconds ([3ffecbf](https://github.com/Exhabition/emby-downloads-sync/commit/3ffecbf61cce618083fab08b1c2ce11eca907e46))
+
 ## [0.4.1](https://github.com/Exhabition/emby-downloads-sync/compare/v0.4.0...v0.4.1) (2026-08-18)
 
 
