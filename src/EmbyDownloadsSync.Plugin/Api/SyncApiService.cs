@@ -7,10 +7,12 @@ using EmbyDownloadsSync.Core.Domain;
 using EmbyDownloadsSync.Core.Planning;
 using EmbyDownloadsSync.Plugin.Persistence;
 using EmbyDownloadsSync.Plugin.Services;
+using MediaBrowser.Common.Extensions;
 using MediaBrowser.Model.Services;
 
 namespace EmbyDownloadsSync.Plugin.Api;
 
+// Emby answers 204 without a body unless asynchronous actions return Task<object>.
 public sealed class SyncApiService : IService
 {
     private readonly PluginRuntime runtime = Plugin.Instance.Runtime;
@@ -19,7 +21,7 @@ public sealed class SyncApiService : IService
 
     public SyncRoute Post(SaveSyncRoute request)
     {
-        if (request.Route == null) throw new ArgumentNullException(nameof(request.Route));
+        if (request.Route == null) throw new ArgumentException("Route is required.");
         var errors = new RouteValidator().Validate(request.Route);
         if (errors.Count > 0) throw new ArgumentException(string.Join(" ", errors));
         runtime.Repository.SaveRoute(request.Route);
@@ -28,18 +30,18 @@ public sealed class SyncApiService : IService
 
     public SyncOperationResponse Delete(DeleteSyncRoute request)
     {
-        var removed = runtime.Repository.DeleteRoute(request.RouteId);
-        return new SyncOperationResponse { Success = removed, Message = removed ? "Route deleted." : "Route not found." };
+        if (!runtime.Repository.DeleteRoute(request.RouteId))
+            throw new ResourceNotFoundException($"Route '{request.RouteId}' was not found.");
+        return new SyncOperationResponse { Success = true, Message = "Route deleted." };
     }
 
-    public async Task<List<DeviceDescriptor>> Get(GetSyncDevices request) =>
-        (await runtime.DeviceCatalog.GetDevicesAsync(CancellationToken.None).ConfigureAwait(false)).ToList();
+    public List<DeviceDescriptor> Get(GetSyncDevices request) => runtime.DeviceCatalog.GetDevices().ToList();
 
-    public List<SyncRunSummary> Get(GetSyncRuns request) => runtime.Repository.GetState().Runs.ToList();
+    public List<SyncRunSummary> Get(GetSyncRuns request) => runtime.Repository.GetRuns().ToList();
 
-    public Task<SyncRunSummary> Post(PreviewSynchronization request) =>
-        runtime.Synchronizer.RunAsync(true, true, request.RouteId, null, CancellationToken.None);
+    public async Task<object> Post(PreviewSynchronization request) =>
+        await runtime.Synchronizer.RunManualAsync(true, request.RouteId, CancellationToken.None).ConfigureAwait(false);
 
-    public Task<SyncRunSummary> Post(RunSynchronization request) =>
-        runtime.Synchronizer.RunAsync(false, true, request.RouteId, null, CancellationToken.None);
+    public async Task<object> Post(RunSynchronization request) =>
+        await runtime.Synchronizer.RunManualAsync(false, request.RouteId, CancellationToken.None).ConfigureAwait(false);
 }

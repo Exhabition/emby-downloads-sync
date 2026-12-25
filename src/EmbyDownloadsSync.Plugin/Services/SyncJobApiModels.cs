@@ -26,7 +26,7 @@ internal sealed class SyncJobPayload
     public long? ParentId { get; set; }
     public List<long?>? RequestedItemIds { get; set; }
     public long? ItemId { get; set; }
-    public SyncCategory Category { get; set; }
+    public SyncCategory? Category { get; set; }
     public SyncJobStatus Status { get; set; }
     public bool? UnwatchedOnly { get; set; }
     public bool? SyncNewContent { get; set; }
@@ -44,7 +44,7 @@ internal sealed class SyncJobRequestPayload
 {
     public string TargetId { get; set; } = string.Empty;
     public string ItemIds { get; set; } = string.Empty;
-    public SyncCategory Category { get; set; }
+    public SyncCategory? Category { get; set; }
     public string? ParentId { get; set; }
     public string Quality { get; set; } = string.Empty;
     public string Profile { get; set; } = string.Empty;
@@ -60,13 +60,14 @@ internal sealed class SyncJobRequestPayload
     public bool Downloaded { get; set; }
 }
 
+// Emby omits the category for jobs that list their items, and reports missing IDs as zero.
 internal static class SyncJobMapper
 {
     public static SyncJobRequestPayload ToRequest(DownloadJob job) => new SyncJobRequestPayload
     {
         TargetId = job.TargetId,
         ItemIds = string.Join(",", job.RequestedItemIds.Distinct().OrderBy(value => value).Select(value => value.ToString(CultureInfo.InvariantCulture))),
-        Category = Enum.TryParse(job.Category, true, out SyncCategory category) ? category : SyncCategory.Latest,
+        Category = Enum.TryParse(job.Category, true, out SyncCategory category) ? category : (SyncCategory?)null,
         ParentId = Number(job.ParentId),
         Quality = job.Quality,
         Profile = job.Profile,
@@ -87,10 +88,10 @@ internal static class SyncJobMapper
         Id = job.Id,
         TargetId = job.TargetId ?? string.Empty,
         Name = job.Name ?? string.Empty,
-        UserId = job.UserId,
-        ParentId = job.ParentId,
+        UserId = Id(job.UserId),
+        ParentId = Id(job.ParentId),
         RequestedItemIds = RequestedItems(job),
-        Category = job.Category.ToString(),
+        Category = job.Category?.ToString() ?? string.Empty,
         Status = job.Status.ToString(),
         UnwatchedOnly = job.UnwatchedOnly,
         SyncNewContent = job.SyncNewContent,
@@ -106,14 +107,12 @@ internal static class SyncJobMapper
 
     private static string? Number(long? value) => value?.ToString(CultureInfo.InvariantCulture);
 
+    private static long? Id(long? value) => value > 0 ? value : null;
+
     private static IList<long> RequestedItems(SyncJobPayload job)
     {
-        var requested = (job.RequestedItemIds ?? new List<long?>())
-            .Where(value => value.HasValue)
-            .Select(value => value!.Value)
-            .Distinct()
-            .ToList();
-        if (requested.Count == 0 && job.ItemId.HasValue) requested.Add(job.ItemId.Value);
+        var requested = (job.RequestedItemIds ?? new List<long?>()).Where(value => value > 0).Select(value => value!.Value).Distinct().ToList();
+        if (requested.Count == 0 && job.ItemId > 0) requested.Add(job.ItemId.Value);
         return requested;
     }
 }

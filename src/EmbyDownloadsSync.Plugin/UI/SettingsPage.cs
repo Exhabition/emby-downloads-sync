@@ -18,7 +18,9 @@ internal sealed class SettingsPageController : PluginPageControllerBase
         PageInfo = new PluginPageInfo
         {
             Name = "EmbyDownloadsSyncSettings",
-            DisplayName = "Downloads Sync settings",
+            // Emby sorts pages by display name, and a tile on the Plugins page opens the plugin's first one.
+            // Sharing the dashboard's name keeps this page first, as listed in Plugin.CreateUIPageControllers.
+            DisplayName = "Downloads Sync",
             EnableInMainMenu = false,
             IsMainConfigPage = true,
             MenuIcon = "settings",

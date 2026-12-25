@@ -1,4 +1,3 @@
-using System;
 using System.IO;
 using MediaBrowser.Common;
 using MediaBrowser.Common.Configuration;
@@ -9,32 +8,21 @@ namespace EmbyDownloadsSync.Plugin.Configuration;
 
 internal sealed class PluginOptionsStore
 {
-    private readonly ILogger logger;
     private readonly JsonFileStore<PluginOptions> store;
 
     public PluginOptionsStore(IApplicationHost applicationHost, ILogger logger)
+        : this(applicationHost.Resolve<IJsonSerializer>(), logger, applicationHost.Resolve<IApplicationPaths>().PluginConfigurationsPath)
     {
-        this.logger = logger;
-        var serializer = applicationHost.Resolve<IJsonSerializer>();
-        var directory = applicationHost.Resolve<IApplicationPaths>().PluginConfigurationsPath;
-        store = new JsonFileStore<PluginOptions>(serializer, Path.Combine(directory, "EmbyDownloadsSync.json"));
     }
 
-    public event EventHandler? Saved;
+    internal PluginOptionsStore(IJsonSerializer serializer, ILogger logger, string directory) =>
+        store = new JsonFileStore<PluginOptions>(serializer, logger, Path.Combine(directory, "EmbyDownloadsSync.json"));
 
-    public PluginOptions Get()
-    {
-        try { return store.Get(); }
-        catch (Exception exception)
-        {
-            logger.ErrorException("Unable to load Emby Downloads Sync settings", exception);
-            return new PluginOptions();
-        }
-    }
+    public PluginOptions Get() => store.Get();
 
     public void Set(PluginOptions options)
     {
+        options.ValidateOrThrow();
         store.Set(options);
-        Saved?.Invoke(this, EventArgs.Empty);
     }
 }

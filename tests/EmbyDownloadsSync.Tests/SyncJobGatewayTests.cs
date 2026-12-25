@@ -1,10 +1,8 @@
 using System.Net;
 using System.Text;
-using System.Text.Json;
 using EmbyDownloadsSync.Core.Domain;
 using EmbyDownloadsSync.Plugin.Services;
-using MediaBrowser.Model.Serialization;
-using EmbyJsonOptions = MediaBrowser.Model.Serialization.JsonSerializerOptions;
+using EmbyDownloadsSync.Tests.Support;
 
 namespace EmbyDownloadsSync.Tests;
 
@@ -35,6 +33,16 @@ public sealed class SyncJobGatewayTests
     }
 
     [Fact]
+    public async Task GetRetriesConnectionFailures()
+    {
+        var requests = 0;
+        using var gateway = Gateway(new DelegateHandler(_ => ++requests < 3 ? throw new HttpRequestException("refused") : JsonResponse("{\"Items\":[]}")));
+
+        Assert.Empty(await gateway.GetJobsAsync("key", CancellationToken.None));
+        Assert.Equal(3, requests);
+    }
+
+    [Fact]
     public async Task CreateNeverRetriesAnAmbiguousFailure()
     {
         var requests = 0;
@@ -54,6 +62,71 @@ public sealed class SyncJobGatewayTests
         Assert.Equal(1, requests);
     }
 
+    [Fact]
+    public async Task RequestsUseEmbysContract()
+    {
+        HttpRequestMessage? sent = null;
+        string? body = null;
+        using var gateway = Gateway(new DelegateHandler(request =>
+        {
+            sent = request;
+            body = request.Content!.ReadAsStringAsync().Result;
+            return JsonResponse("{\"Job\":{\"Id\":31,\"TargetId\":\"tablet\",\"Status\":\"Queued\"}}");
+        }));
+
+        var jobId = await gateway.CreateJobAsync("key", new DownloadJob { TargetId = "tablet", RequestedItemIds = [16], UserId = 1 }, CancellationToken.None);
+
+        Assert.Equal(31, jobId);
+        Assert.Equal("http://localhost:8096/Sync/Jobs", sent!.RequestUri!.ToString());
+        Assert.Equal("key", Assert.Single(sent.Headers.GetValues("X-Emby-Token")));
+        Assert.Contains("\"ItemIds\":\"16\"", body);
+        Assert.DoesNotContain("Category", body);
+    }
+
+    [Fact]
+    public async Task AnEmptyCreateResponseIsAnError()
+    {
+        using var gateway = Gateway(new DelegateHandler(_ => new HttpResponseMessage(HttpStatusCode.NoContent)));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => gateway.CreateJobAsync("key", new DownloadJob(), CancellationToken.None));
+
+        Assert.Contains("did not create", exception.Message);
+    }
+
+    [Fact]
+    public async Task ARejectedKeyIsExplainedWithoutRetrying()
+    {
+        var requests = 0;
+        using var gateway = Gateway(new DelegateHandler(_ =>
+        {
+            requests++;
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        }));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => gateway.GetJobsAsync("secret-key", CancellationToken.None));
+
+        Assert.Contains("rejected the API key", exception.Message);
+        Assert.DoesNotContain("secret-key", exception.Message);
+        Assert.Equal(1, requests);
+    }
+
+    [Fact]
+    public async Task ATimeoutIsReportedAsTimeoutAndNotAsCancellation()
+    {
+        using var gateway = Gateway(new HangingHandler(), () => TimeSpan.FromMilliseconds(20));
+
+        await Assert.ThrowsAsync<TimeoutException>(() => gateway.CreateJobAsync("key", new DownloadJob(), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task CancellationStopsAPendingRequest()
+    {
+        using var gateway = Gateway(new HangingHandler());
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(20));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => gateway.GetJobsAsync("key", cancellation.Token));
+    }
+
     private static EmbySyncJobGateway Gateway(HttpMessageHandler handler, Func<TimeSpan>? timeout = null) => new EmbySyncJobGateway(
         _ => Task.FromResult("http://localhost:8096"),
         new TestJsonSerializer(),
@@ -71,68 +144,12 @@ public sealed class SyncJobGatewayTests
             Task.FromResult(send(request));
     }
 
-    internal sealed class TestJsonSerializer : IJsonSerializer
+    private sealed class HangingHandler : HttpMessageHandler
     {
-        private static readonly System.Text.Json.JsonSerializerOptions Options = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-
-        public void SerializeToStream(object obj, Stream stream) => JsonSerializer.Serialize(stream, obj, obj.GetType(), Options);
-
-        public void SerializeToStream(object obj, Stream stream, EmbyJsonOptions options) => SerializeToStream(obj, stream);
-
-        public void SerializeToFile(object obj, string file)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            using var stream = File.Create(file);
-            SerializeToStream(obj, stream);
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            throw new InvalidOperationException("Unreachable");
         }
-
-        public void SerializeToFile(object obj, string file, EmbyJsonOptions options) => SerializeToFile(obj, file);
-
-        public async Task<object> DeserializeFromFileAsync(Type type, string file)
-        {
-            await using var stream = File.OpenRead(file);
-            return (await JsonSerializer.DeserializeAsync(stream, type, Options))!;
-        }
-
-        public async Task<T> DeserializeFromFileAsync<T>(string file) where T : class
-        {
-            await using var stream = File.OpenRead(file);
-            return (await JsonSerializer.DeserializeAsync<T>(stream, Options))!;
-        }
-
-        public T DeserializeFromFile<T>(string file) where T : class
-        {
-            using var stream = File.OpenRead(file);
-            return DeserializeFromStream<T>(stream);
-        }
-
-        public async Task<T> DeserializeFromStreamAsync<T>(Stream stream) =>
-            (await JsonSerializer.DeserializeAsync<T>(stream, Options))!;
-
-        public async Task<object> DeserializeFromStreamAsync(Stream stream, Type type) =>
-            (await JsonSerializer.DeserializeAsync(stream, type, Options))!;
-
-        public T DeserializeFromStream<T>(Stream stream) => JsonSerializer.Deserialize<T>(stream, Options)!;
-
-        public T DeserializeFromString<T>(string text) => JsonSerializer.Deserialize<T>(text, Options)!;
-
-        public object DeserializeFromStream(Stream stream, Type type) => JsonSerializer.Deserialize(stream, type, Options)!;
-
-        public object DeserializeFromString(string json, Type type) => JsonSerializer.Deserialize(json, type, Options)!;
-
-        public string SerializeToString(object obj) => JsonSerializer.Serialize(obj, obj.GetType(), Options);
-
-        public string SerializeToString(object obj, EmbyJsonOptions options) => SerializeToString(obj);
-
-        public ReadOnlySpan<char> SerializeToSpan(object obj) => SerializeToString(obj).AsSpan();
-
-        public T DeserializeFromSpan<T>(ReadOnlySpan<char> json) => JsonSerializer.Deserialize<T>(json, Options)!;
-
-        public object DeserializeFromSpan(ReadOnlySpan<char> json, Type type) => JsonSerializer.Deserialize(json, type, Options)!;
-
-        public T DeserializeFromBytes<T>(ReadOnlySpan<byte> json) => JsonSerializer.Deserialize<T>(json, Options)!;
-
-        public object DeserializeFromBytes(ReadOnlySpan<byte> json, Type type) => JsonSerializer.Deserialize(json, type, Options)!;
-
-        public void DeserializePartialJsonInto(string json, object target) => throw new NotSupportedException();
     }
 }
